@@ -30,7 +30,7 @@ public sealed class MongoBookingService(MongoSlotStore store, IBookingClashServi
 		Booking? created = null;
 		var result = await store.ChangeAsync(venue.Id, command.Day!, command.Time!, slot =>
 		{
-			if (!DemoCatalog.IsFuture(slot.Day, slot.Time) || DemoCatalog.Used(venue, slot.Day, slot.Time, slot) + command.Guests > venue.Capacity)
+			if (!DemoCatalog.IsFuture(slot.Day, slot.Time) || DemoCatalog.Used(slot) + command.Guests > venue.Capacity)
 				return ServiceResult.Fail(ServiceError.Conflict, "That time is no longer available. Please choose another.");
 			created = new Booking(id, diner.Owners[diner.Owners.Count - 1], name, command.Guests, "Confirmed", slot.Offer, Email: email);
 			slot.Bookings.Add(created);

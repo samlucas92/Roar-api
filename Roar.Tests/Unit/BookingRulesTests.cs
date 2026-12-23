@@ -5,6 +5,31 @@ namespace Roar.Tests.Unit;
 public sealed class BookingRulesTests
 {
 	[Test]
+	public void UsedCapacity_CountsOnlyActiveReservations()
+	{
+		var slot = new ServiceSlot
+		{
+			Id = "fig/2027-01-15/18:30",
+			VenueId = "fig",
+			Day = "2027-01-15",
+			Time = "18:30",
+			Bookings =
+			[
+				new Booking("active", "owner-1", "Active", 2, "Confirmed", null),
+				new Booking("seated", "owner-2", "Seated", 3, "Seated", null),
+				new Booking("cancelled", "owner-3", "Cancelled", 4, "Cancelled", null)
+			]
+		};
+
+		var venue = DemoCatalog.FindVenue("fig")!;
+		Assert.Multiple(() =>
+		{
+			Assert.That(DemoCatalog.Used(slot), Is.EqualTo(5));
+			Assert.That(DemoCatalog.SimulatedDemand(venue, slot.Day, slot.Time, slot), Is.GreaterThan(DemoCatalog.Used(slot)));
+		});
+	}
+
+	[Test]
 	public void Overlap_WithinNinetyMinutes_IsAClash()
 	{
 		var first = BookingRules.Window("2027-01-15", "18:00");

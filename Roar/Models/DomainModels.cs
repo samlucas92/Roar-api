@@ -122,10 +122,13 @@ public static class DemoCatalog
 	public static Venue? FindVenue(string? id) => Venues.FirstOrDefault(venue => venue.Id == id);
 	public static bool ValidSlot(string? day, string? time) => ValidDate(day) && Times.Contains(time);
 
-	public static int Used(Venue venue, string day, string time, ServiceSlot? slot)
+	public static int Used(ServiceSlot? slot) =>
+		slot?.Bookings.Where(booking => booking.Status != "Cancelled").Sum(booking => booking.Guests) ?? 0;
+
+	public static int SimulatedDemand(Venue venue, string day, string time, ServiceSlot? slot)
 	{
 		var weekday = (int)DateOnly.ParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture).DayOfWeek;
 		var baseline = Math.Clamp(PeriodDemand[Array.IndexOf(Times, time)] + DayDemand[weekday] + venue.DemandOffset, 0, venue.Capacity);
-		return baseline + (slot?.Bookings.Where(booking => booking.Status != "Cancelled").Sum(booking => booking.Guests) ?? 0);
+		return baseline + Used(slot);
 	}
 }

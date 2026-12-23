@@ -4,7 +4,7 @@ internal static class ServiceHelpers
 {
 	public static string Demand(Venue venue, string day, Dictionary<string, ServiceSlot> slots)
 	{
-		var peak = DemoCatalog.Times[3..7].Max(time => DemoCatalog.Used(venue, day, time, slots.GetValueOrDefault(ServiceSlot.Key(venue.Id, day, time))));
+		var peak = DemoCatalog.Times[3..7].Max(time => DemoCatalog.SimulatedDemand(venue, day, time, slots.GetValueOrDefault(ServiceSlot.Key(venue.Id, day, time))));
 		return peak >= venue.Capacity ? "Peak full" : peak * 4 >= venue.Capacity * 3 ? "Busy at peak" : "Tables available";
 	}
 

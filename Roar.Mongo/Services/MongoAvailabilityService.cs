@@ -18,7 +18,7 @@ public sealed class MongoAvailabilityService(MongoSlotStore store) : IAvailabili
 			{
 				var slot = slots.GetValueOrDefault(ServiceSlot.Key(venue.Id, day, time));
 				var future = DemoCatalog.IsFuture(day, time);
-				return new AvailabilitySlot(time, future ? venue.Capacity - DemoCatalog.Used(venue, day, time, slot) : 0, future ? slot?.Offer : null);
+				return new AvailabilitySlot(time, future ? venue.Capacity - DemoCatalog.Used(slot) : 0, future ? slot?.Offer : null);
 			}).ToArray();
 			venues.Add(new ExploreVenue(venue, times, feedback.Average(review => review.Rating), feedback.Length, ServiceHelpers.Demand(venue, day, slots)));
 		}

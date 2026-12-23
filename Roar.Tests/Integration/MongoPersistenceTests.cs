@@ -74,7 +74,7 @@ public sealed class MongoPersistenceTests
 			Assert.Multiple(() =>
 			{
 				Assert.That(confirmed, Is.GreaterThan(0));
-				Assert.That(confirmed, Is.LessThan(DemoCatalog.Venues.Single(venue => venue.Id == "fig").Capacity));
+				Assert.That(confirmed, Is.EqualTo(DemoCatalog.Venues.Single(venue => venue.Id == "fig").Capacity));
 				Assert.That(results.Count(result => result.Error == ServiceError.Conflict), Is.GreaterThan(0));
 			});
 		}
