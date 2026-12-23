@@ -142,7 +142,7 @@ Variable names are case-sensitive. ASP.NET Core uses a double underscore `__` fo
 
 Do not add `PORT`. Render supplies it automatically and the API binds to it.
 
-With `Email__Enabled=false`, Roar does not create email-outbox records or call Resend. Email/password registration and verification-email resend are temporarily unavailable, because Roar cannot safely verify ownership of an address. Guest booking continues to work, but no confirmation or cancellation email is sent. Existing verified accounts can still sign in. Google sign-in remains independent when configured.
+With `Email__Enabled=false`, Roar does not create email-outbox records or call Resend. Email/password registration and verification-email resend are temporarily unavailable, because Roar cannot safely verify ownership of an address. A signed-in account is required to book, so new diners must use Google while email registration is disabled; existing verified email accounts can still sign in. No confirmation or cancellation email is sent.
 
 For the current production setup, `Frontend__BaseUrl` and `Cors__AllowedOrigins__0` should usually be identical. Use only the origin:
 
@@ -154,7 +154,7 @@ Do not include a path, hash, wildcard or trailing slash.
 
 ## 6. Optional Google sign-in and Calendar
 
-You can deploy without Google initially. Leave both Google variables absent; Roar disables Google sign-in. Existing verified email/password accounts can still sign in, and guest booking remains available.
+You can deploy without Google initially, but only existing verified email/password accounts will be able to reserve while email registration is disabled. Leave both Google variables absent to disable Google sign-in.
 
 To enable it:
 
@@ -212,8 +212,8 @@ Use an accepted future date for the GraphQL check.
 With email disabled, test this order in the browser:
 
 1. Search for a future restaurant date.
-2. Confirm the account panel says new email accounts are temporarily unavailable.
-3. Make and cancel a guest booking.
+2. Sign in with Google or an existing verified email account.
+3. Confirm checkout prefills the account name and email, then make and cancel a booking.
 4. Confirm no email-outbox record or Resend call is created.
 5. If Google is enabled, connect Calendar separately and exercise a free/busy clash.
 

@@ -15,7 +15,7 @@ public sealed class MongoBookingService(MongoSlotStore store, IBookingClashServi
 	{
 		var venue = DemoCatalog.FindVenue(command.VenueId);
 		var name = command.Name?.Trim();
-		var email = NormalizeEmail(diner.VerifiedEmail ?? command.Email);
+		var email = NormalizeEmail(string.IsNullOrWhiteSpace(command.Email) ? diner.VerifiedEmail : command.Email);
 		if (venue is null || !DemoCatalog.ValidSlot(command.Day, command.Time) || name is not { Length: >= 1 and <= 80 } || email is null || command.Guests is < 1 or > 8)
 			return ServiceResult.Fail(ServiceError.Invalid, "Choose a restaurant, date, time, name, email and a party of 1 to 8 guests.");
 

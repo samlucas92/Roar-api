@@ -40,6 +40,7 @@ public static class GoogleAuthentication
 			options.SaveTokens = true;
 			options.Scope.Add("openid");
 			options.Scope.Add("email");
+			options.Scope.Add("profile");
 			options.Events.OnCreatingTicket = ReadIdentity;
 			options.Events.OnRedirectToAuthorizationEndpoint = context =>
 			{
@@ -85,6 +86,8 @@ public static class GoogleAuthentication
 		if (!context.Properties.Items.TryGetValue("calendar_owner", out var owner))
 		{
 			context.Identity!.AddClaim(new Claim(ClaimTypes.NameIdentifier, "google:" + googleSubject));
+			if (user.TryGetProperty("name", out var displayName) && displayName.GetString() is { Length: > 0 } name)
+				context.Identity.AddClaim(new Claim(ClaimTypes.Name, name));
 			if (verifiedEmail is not null)
 				context.Identity.AddClaim(new Claim(ClaimTypes.Email, verifiedEmail));
 			context.Properties.StoreTokens([]);

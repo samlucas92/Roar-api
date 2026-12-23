@@ -29,7 +29,7 @@ public sealed class AccountController(
 			emailEnabled = emailSettings.Enabled,
 			signedIn = subject is not null,
 			calendarAllowed = User.HasClaim(GoogleAuthentication.CalendarGrant, "true"),
-			name = account?.Name,
+			name = account?.Name ?? User.FindFirstValue(ClaimTypes.Name),
 			email = account?.Email ?? GoogleAuthentication.Email(HttpContext),
 			emailVerified = account?.EmailVerified ?? GoogleAuthentication.Email(HttpContext) is not null,
 			authenticationProvider = subject?.StartsWith("account:", StringComparison.Ordinal) == true ? "email" : subject is null ? null : "google"
@@ -101,7 +101,7 @@ public sealed class AccountController(
 		var properties = new OAuthChallengeProperties
 		{
 			RedirectUri = Frontend("#bookings"),
-			Scope = ["openid", "email", GoogleAuthentication.CalendarScope]
+			Scope = ["openid", "email", "profile", GoogleAuthentication.CalendarScope]
 		};
 		properties.Items["calendar_owner"] = subject;
 		properties.Items["calendar_email"] = GoogleAuthentication.Email(HttpContext);

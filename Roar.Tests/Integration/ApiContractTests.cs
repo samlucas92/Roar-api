@@ -45,6 +45,7 @@ public sealed class ApiContractTests
 	[Test]
 	public async Task Checkout_Clash_ReturnsConflictAndWarnings()
 	{
+		await SignInAsync();
 		var response = await client.PostAsJsonAsync("/api/bookings", new
 		{
 			venueId = "fig",
@@ -66,6 +67,7 @@ public sealed class ApiContractTests
 	[Test]
 	public async Task Checkout_ExplicitOverride_ReturnsNoContent()
 	{
+		await SignInAsync();
 		var response = await client.PostAsJsonAsync("/api/bookings", new
 		{
 			venueId = "fig",
@@ -77,6 +79,22 @@ public sealed class ApiContractTests
 		});
 
 		Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+	}
+
+	[Test]
+	public async Task Checkout_WithoutAccount_ReturnsUnauthorized()
+	{
+		var response = await client.PostAsJsonAsync("/api/bookings", new
+		{
+			venueId = "fig",
+			day = "2027-01-15",
+			time = "19:00",
+			name = "Sam",
+			email = "sam@example.com",
+			guests = 2
+		});
+
+		Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 	}
 
 	[Test]
@@ -188,6 +206,16 @@ public sealed class ApiContractTests
 	}
 
 	private sealed record ClashResponse(string Message, IReadOnlyList<string> Warnings);
+
+	private async Task SignInAsync()
+	{
+		var response = await client.PostAsJsonAsync("/api/account/login", new
+		{
+			email = "sam@example.com",
+			password = "correct-horse-battery"
+		});
+		response.EnsureSuccessStatusCode();
+	}
 
 	private sealed class RoarApplication(bool emailEnabled = true) : WebApplicationFactory<Program>
 	{
