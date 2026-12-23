@@ -180,6 +180,8 @@ https://YOUR-VERCEL-SITE.vercel.app/api/account/google/callback
 
 The redirect URI must match exactly, including `https`, host, path and trailing-slash behaviour. See [Google’s web-server OAuth guide](https://developers.google.com/identity/protocols/oauth2/web-server).
 
+Roar intentionally builds the OAuth callback from `Frontend__BaseUrl`, not from the Render service URL. Google therefore returns through Vercel’s `/api` rewrite, which keeps the short-lived OAuth correlation cookie on the same browser origin. Do not add the Render callback in place of the Vercel callback.
+
 ## 7. Deploy and verify
 
 After saving Render variables, select **Manual Deploy → Deploy latest commit** if Render has not already started a deployment.

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using NUnit.Framework;
@@ -151,6 +152,21 @@ public sealed class ApiContractTests
 	}
 
 	[Test]
+	public async Task GoogleSignIn_UsesFrontendProxyCallback()
+	{
+		var response = await client.GetAsync("/api/account/google/sign-in");
+		var location = response.Headers.Location;
+		var query = QueryHelpers.ParseQuery(location?.Query ?? string.Empty);
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+			Assert.That(location?.Host, Is.EqualTo("accounts.google.com"));
+			Assert.That(query["redirect_uri"].ToString(), Is.EqualTo("https://roar-app-ashen.vercel.app/api/account/google/callback"));
+		});
+	}
+
+	[Test]
 	public async Task Register_WhenEmailDisabled_ReturnsUnavailableWithoutQueueingEmail()
 	{
 		using var disabledApplication = new RoarApplication(false);
@@ -177,6 +193,9 @@ public sealed class ApiContractTests
 	{
 		protected override void ConfigureWebHost(IWebHostBuilder builder)
 		{
+			builder.UseSetting("Frontend:BaseUrl", "https://roar-app-ashen.vercel.app");
+			builder.UseSetting("Google:ClientId", "test-client");
+			builder.UseSetting("Google:ClientSecret", "test-secret");
 			builder.ConfigureServices(services =>
 			{
 				services.RemoveAll<IDatabaseHealth>();

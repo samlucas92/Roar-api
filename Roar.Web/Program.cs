@@ -74,6 +74,18 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
 	ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost
 });
+var frontendUri = new Uri(frontendBaseUrl, UriKind.Absolute);
+app.Use(async (context, next) =>
+{
+	if (context.Request.Path.StartsWithSegments("/api/account/google"))
+	{
+		context.Request.Scheme = frontendUri.Scheme;
+		context.Request.Host = frontendUri.IsDefaultPort
+			? new HostString(frontendUri.Host)
+			: new HostString(frontendUri.Host, frontendUri.Port);
+	}
+	await next(context);
+});
 app.UseExceptionHandler(error => error.Run(async context =>
 {
 	var databaseError = context.Features.Get<IExceptionHandlerFeature>()?.Error is MongoException or TimeoutException;
