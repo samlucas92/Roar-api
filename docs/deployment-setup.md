@@ -90,7 +90,7 @@ Official references: [Resend API-key permissions](https://resend.com/docs/dashbo
 5. Do **not** set `VITE_API_BASE_URL` for production. The committed `vercel.json` keeps requests same-origin and forwards `/api` and `/graphql` to Render.
 6. Deploy and copy the final production origin, for example `https://YOUR-VERCEL-SITE.vercel.app`.
 
-If Render’s actual public URL is not `https://roar-api.onrender.com`, change the two Render destinations in `RoarApp/vercel.json`, commit, push and redeploy Vercel. That file contains only a public URL, never a secret.
+The current Render API URL is `https://roar-api-e43g.onrender.com`, and both destinations in `RoarApp/vercel.json` point to it. If Render assigns a new URL later, update those two public destinations, commit, push and redeploy Vercel. The URL is routing information, not a secret.
 
 Vercel environment variables are not required for the current production design. If you ever add a `VITE_...` variable, remember that Vite compiles it into browser JavaScript; it must never contain a secret.
 
@@ -187,7 +187,7 @@ After saving Render variables, select **Manual Deploy → Deploy latest commit**
 Check the backend directly:
 
 ```sh
-curl --fail https://roar-api.onrender.com/api/health
+curl --fail https://roar-api-e43g.onrender.com/api/health
 ```
 
 Expected result:

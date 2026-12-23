@@ -64,7 +64,7 @@ Email is disabled by default. Set `Email__Enabled=true` only after Resend and a 
 Render supplies `PORT`; the API binds to `0.0.0.0:$PORT` and honours Render/Vercel forwarded HTTPS and host headers. After the first deployment, verify:
 
 ```sh
-curl --fail https://YOUR-RENDER-SERVICE.onrender.com/api/health
+curl --fail https://roar-api-e43g.onrender.com/api/health
 ```
 
 The production browser reaches the API through Vercel’s same-origin rewrite. If Google OAuth is enabled, add this exact authorised redirect URI in Google Cloud:
