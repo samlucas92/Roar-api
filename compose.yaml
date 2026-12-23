@@ -1,0 +1,31 @@
+name: roar
+services:
+  mongo:
+    image: mongo:7.0
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok === 1 ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  api:
+    build:
+      context: .
+      dockerfile: Roar.Web/Dockerfile
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      Mongo__ConnectionString: mongodb://mongo:27017
+      Google__ClientId: ${ROAR_GOOGLE_CLIENT_ID:-}
+      Google__ClientSecret: ${ROAR_GOOGLE_CLIENT_SECRET:-}
+    depends_on:
+      mongo:
+        condition: service_healthy
+  web:
+    build: ../RoarApp
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - api
+volumes:
+  mongo-data:

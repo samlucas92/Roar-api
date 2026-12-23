@@ -1,0 +1,6 @@
+<Solution>
+	<Project Path="Roar/Roar.csproj" />
+	<Project Path="Roar.Mongo/Roar.Mongo.csproj" />
+	<Project Path="Roar.Web/Roar.Web.csproj" />
+	<Project Path="Roar.Tests/Roar.Tests.csproj" />
+</Solution>
