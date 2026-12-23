@@ -150,9 +150,30 @@ public sealed class ApiContractTests
 		Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 	}
 
+	[Test]
+	public async Task Register_WhenEmailDisabled_ReturnsUnavailableWithoutQueueingEmail()
+	{
+		using var disabledApplication = new RoarApplication(false);
+		using var disabledClient = disabledApplication.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+		var response = await disabledClient.PostAsJsonAsync("/api/account/register", new
+		{
+			name = "Sam",
+			email = "sam@example.com",
+			password = "correct-horse-battery"
+		});
+		var outbox = disabledApplication.Services.GetRequiredService<CapturingEmailOutbox>();
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+			Assert.That(outbox.Messages, Is.Empty);
+		});
+	}
+
 	private sealed record ClashResponse(string Message, IReadOnlyList<string> Warnings);
 
-	private sealed class RoarApplication : WebApplicationFactory<Program>
+	private sealed class RoarApplication(bool emailEnabled = true) : WebApplicationFactory<Program>
 	{
 		protected override void ConfigureWebHost(IWebHostBuilder builder)
 		{
@@ -165,12 +186,14 @@ public sealed class ApiContractTests
 				services.RemoveAll<IRestaurantService>();
 				services.RemoveAll<IAccountService>();
 				services.RemoveAll<IEmailOutboxService>();
+				services.RemoveAll<EmailDeliverySettings>();
 				services.AddSingleton<IDatabaseHealth, ReadyHealth>();
 				services.AddSingleton<IAvailabilityService, StubAvailability>();
 				services.AddSingleton<IBookingService, StubBookings>();
 				services.AddSingleton<IReviewService, StubReviews>();
 				services.AddSingleton<IRestaurantService, StubRestaurant>();
 				services.AddSingleton<IAccountService, StubAccounts>();
+				services.AddSingleton(new EmailDeliverySettings(emailEnabled, "bookings@example.com", "Roar"));
 				services.AddSingleton<CapturingEmailOutbox>();
 				services.AddSingleton<IEmailOutboxService>(services => services.GetRequiredService<CapturingEmailOutbox>());
 			});

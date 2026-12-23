@@ -3,7 +3,10 @@ using Roar;
 
 namespace Roar.Web;
 
-public sealed class BookingEmailNotifier(IEmailOutboxService outbox, ILogger<BookingEmailNotifier> logger) : IBookingEmailNotifier
+public sealed class BookingEmailNotifier(
+	IEmailOutboxService outbox,
+	EmailDeliverySettings settings,
+	ILogger<BookingEmailNotifier> logger) : IBookingEmailNotifier
 {
 	public Task ConfirmationAsync(Booking booking, Venue venue, string day, string time, CancellationToken cancellationToken) =>
 		SendSafelyAsync(new OutboundEmail(
@@ -25,7 +28,7 @@ public sealed class BookingEmailNotifier(IEmailOutboxService outbox, ILogger<Boo
 
 	private async Task SendSafelyAsync(OutboundEmail email, CancellationToken cancellationToken)
 	{
-		if (string.IsNullOrWhiteSpace(email.ToEmail))
+		if (!settings.Enabled || string.IsNullOrWhiteSpace(email.ToEmail))
 			return;
 		try
 		{

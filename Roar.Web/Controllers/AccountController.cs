@@ -13,6 +13,7 @@ public sealed class AccountController(
 	IConfiguration configuration,
 	IAccountService accounts,
 	AccountEmailNotifier email,
+	EmailDeliverySettings emailSettings,
 	FrontendSettings frontend) : ControllerBase
 {
 	[HttpGet]
@@ -25,6 +26,7 @@ public sealed class AccountController(
 		return Ok(new
 		{
 			configured = GoogleAuthentication.Enabled(configuration),
+			emailEnabled = emailSettings.Enabled,
 			signedIn = subject is not null,
 			calendarAllowed = User.HasClaim(GoogleAuthentication.CalendarGrant, "true"),
 			name = account?.Name,
@@ -38,6 +40,8 @@ public sealed class AccountController(
 	[EnableRateLimiting("account")]
 	public async Task<IActionResult> Register(RegisterRequest request, CancellationToken cancellationToken)
 	{
+		if (!emailSettings.Enabled)
+			return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Email account registration is temporarily unavailable." });
 		var result = await accounts.RegisterAsync(new RegisterAccountCommand(request.Name, request.Email, request.Password), cancellationToken);
 		if (!result.Succeeded)
 			return ApiResult.From(result);
@@ -62,6 +66,8 @@ public sealed class AccountController(
 	[EnableRateLimiting("account")]
 	public async Task<IActionResult> ResendVerification(ResendVerificationRequest request, CancellationToken cancellationToken)
 	{
+		if (!emailSettings.Enabled)
+			return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Verification email is temporarily unavailable." });
 		var result = await accounts.CreateVerificationAsync(request.Email ?? string.Empty, cancellationToken);
 		if (result.Succeeded)
 			await email.VerificationAsync(result.Value!, CancellationToken.None);

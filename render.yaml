@@ -9,15 +9,15 @@ services:
     autoDeploy: true
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
-        value: Production
+        sync: false
       - key: DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE
-        value: false
+        sync: false
       - key: ASPNETCORE_FORWARDEDHEADERS_ENABLED
-        value: true
+        sync: false
       - key: Mongo__ConnectionString
         sync: false
       - key: Mongo__DatabaseName
-        value: roar
+        sync: false
       - key: Frontend__BaseUrl
         sync: false
       - key: Cors__AllowedOrigins__0
@@ -28,9 +28,13 @@ services:
         sync: false
       - key: Resend__ApiKey
         sync: false
+      - key: Email__Enabled
+        sync: false
       - key: Email__FromEmail
         sync: false
       - key: Email__FromName
-        value: Roar
+        sync: false
       - key: Email__RetryWorkerEnabled
-        value: true
+        sync: false
+      - key: GraphQL__Enabled
+        sync: false

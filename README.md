@@ -38,12 +38,13 @@ To exercise real email locally, create an untracked `.env` beside `compose.yaml`
 
 ```dotenv
 ROAR_RESEND_API_KEY=re_...
+ROAR_EMAIL_ENABLED=true
 ROAR_EMAIL_FROM=bookings@your-verified-domain.example
 ROAR_EMAIL_FROM_NAME=Roar
 ROAR_EMAIL_RETRY_WORKER=true
 ```
 
-Account verification, account welcome, booking confirmation and cancellation messages are persisted in MongoDB before Roar calls Resend. A background worker retries failed or interrupted deliveries when `Email__RetryWorkerEnabled` is true. Verification records expire with their links, and email-outbox records expire after 30 days. Never commit the Resend key.
+Email is disabled by default. Set `Email__Enabled=true` only after Resend and a sender domain are ready. When enabled, account verification, account welcome, booking confirmation and cancellation messages are persisted in MongoDB before Roar calls Resend. A background worker retries failed or interrupted deliveries when `Email__RetryWorkerEnabled` is true. Verification records expire with their links, and email-outbox records expire after 30 days. Never commit the Resend key.
 
 ## Deploy the API to Render
 
@@ -54,8 +55,9 @@ Account verification, account welcome, booking confirmation and cancellation mes
 | `Mongo__ConnectionString` | A MongoDB Atlas connection string for the Roar database user. |
 | `Frontend__BaseUrl` | The production Vercel origin, for example `https://roar-app.vercel.app`. |
 | `Cors__AllowedOrigins__0` | The same Vercel origin, with no trailing slash. |
-| `Resend__ApiKey` | A Resend API key restricted to sending email. |
-| `Email__FromEmail` | A sender on a domain verified in Resend. |
+| `Email__Enabled` | Use `false` until a verified sender domain is ready. |
+| `Resend__ApiKey` | Leave unset while email is disabled; later use a sending-only Resend key. |
+| `Email__FromEmail` | Leave unset while disabled; later use a sender on a verified domain. |
 | `Google__ClientId` | Optional Google OAuth web-client ID. |
 | `Google__ClientSecret` | Optional Google OAuth web-client secret. |
 
@@ -75,4 +77,4 @@ Add the Vercel domain as an authorised JavaScript origin. Preview deployments ar
 
 The current restaurant dashboard is still a local-demo surface without venue-scoped staff authentication. Do not load real restaurant or diner data until that pilot security milestone is complete.
 
-See `docs/graphql-spike.md` for the adopted GraphQL scope and sample operations.
+New to GraphQL? Start with `docs/graphql-guide.md`. See `docs/graphql-spike.md` for the technical evaluation and adoption decision. Follow `docs/deployment-setup.md` for the complete Vercel, Render, Atlas, Resend and Google environment setup.

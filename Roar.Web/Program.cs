@@ -42,6 +42,7 @@ builder.Services.AddSingleton<IMongoDatabase>(_ =>
 builder.Services.AddSingleton(new FrontendSettings(frontendBaseUrl));
 builder.Services.AddSingleton(new ResendSettings(builder.Configuration["Resend:ApiKey"] ?? string.Empty));
 builder.Services.AddSingleton(new EmailDeliverySettings(
+	builder.Configuration.GetValue("Email:Enabled", false),
 	builder.Configuration["Email:FromEmail"] ?? string.Empty,
 	builder.Configuration["Email:FromName"] ?? "Roar"));
 builder.Services.AddSingleton<MongoSlotStore>();
@@ -61,7 +62,7 @@ builder.Services.AddScoped<IBookingEmailNotifier, BookingEmailNotifier>();
 builder.Services.AddScoped<AccountEmailNotifier>();
 builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<DinerIdentityAccessor>();
-if (builder.Configuration.GetValue("Email:RetryWorkerEnabled", false))
+if (builder.Configuration.GetValue("Email:Enabled", false) && builder.Configuration.GetValue("Email:RetryWorkerEnabled", false))
 	builder.Services.AddHostedService<EmailOutboxWorker>();
 GoogleAuthentication.Configure(builder.Services, builder.Configuration, builder.Environment);
 var graphQlEnabled = builder.Configuration.GetValue("GraphQL:Enabled", true);

@@ -3,7 +3,11 @@ using Roar;
 
 namespace Roar.Web;
 
-public sealed class AccountEmailNotifier(IEmailOutboxService outbox, FrontendSettings frontend, ILogger<AccountEmailNotifier> logger)
+public sealed class AccountEmailNotifier(
+	IEmailOutboxService outbox,
+	FrontendSettings frontend,
+	EmailDeliverySettings settings,
+	ILogger<AccountEmailNotifier> logger)
 {
 	public Task VerificationAsync(AccountRegistration registration, CancellationToken cancellationToken)
 	{
@@ -30,6 +34,8 @@ public sealed class AccountEmailNotifier(IEmailOutboxService outbox, FrontendSet
 
 	private async Task SendSafelyAsync(OutboundEmail email, CancellationToken cancellationToken)
 	{
+		if (!settings.Enabled)
+			return;
 		try
 		{
 			await outbox.QueueAndSendAsync(email, cancellationToken);
