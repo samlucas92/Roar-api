@@ -16,8 +16,15 @@ services:
     environment:
       ASPNETCORE_HTTP_PORTS: "8080"
       Mongo__ConnectionString: mongodb://mongo:27017
+      Mongo__DatabaseName: roar
+      Frontend__BaseUrl: http://localhost:8080
+      Cors__AllowedOrigins__0: http://localhost:8080
       Google__ClientId: ${ROAR_GOOGLE_CLIENT_ID:-}
       Google__ClientSecret: ${ROAR_GOOGLE_CLIENT_SECRET:-}
+      Resend__ApiKey: ${ROAR_RESEND_API_KEY:-}
+      Email__FromEmail: ${ROAR_EMAIL_FROM:-}
+      Email__FromName: ${ROAR_EMAIL_FROM_NAME:-Roar}
+      Email__RetryWorkerEnabled: ${ROAR_EMAIL_RETRY_WORKER:-false}
     depends_on:
       mongo:
         condition: service_healthy

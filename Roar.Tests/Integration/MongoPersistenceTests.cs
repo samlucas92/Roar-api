@@ -43,7 +43,7 @@ public sealed class MongoPersistenceTests
 				},
 				["Offer"] = BsonNull.Value
 			});
-			var service = new MongoBookingService(new MongoSlotStore(database), new NoClashes());
+			var service = new MongoBookingService(new MongoSlotStore(database), new NoClashes(), new NoEmails());
 
 			var bookings = await service.GetAsync(new DinerIdentity(["legacy-owner"], null), CancellationToken.None);
 
@@ -61,7 +61,7 @@ public sealed class MongoPersistenceTests
 		var database = CreateDatabase();
 		try
 		{
-			var service = new MongoBookingService(new MongoSlotStore(database), new NoClashes());
+			var service = new MongoBookingService(new MongoSlotStore(database), new NoClashes(), new NoEmails());
 			var day = DemoCatalog.DateKey(DemoCatalog.Today.AddDays(10));
 			var attempts = Enumerable.Range(0, 20).Select(index => service.CreateAsync(
 				new CreateBookingCommand("fig", day, "17:00", $"Guest {index}", 1, true),
@@ -88,5 +88,12 @@ public sealed class MongoPersistenceTests
 	{
 		public Task<IReadOnlyList<string>> FindAsync(CreateBookingCommand command, DinerIdentity diner, CancellationToken cancellationToken) =>
 			Task.FromResult<IReadOnlyList<string>>([]);
+	}
+
+	private sealed class NoEmails : IBookingEmailNotifier
+	{
+		public Task ConfirmationAsync(Booking booking, Venue venue, string day, string time, CancellationToken cancellationToken) => Task.CompletedTask;
+
+		public Task CancellationAsync(Booking booking, Venue venue, string day, string time, CancellationToken cancellationToken) => Task.CompletedTask;
 	}
 }

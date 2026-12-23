@@ -1,18 +1,49 @@
 using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using MongoDB.Driver;
 using Roar;
 using Roar.Mongo;
 using Roar.Web;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+if (Environment.GetEnvironmentVariable("PORT") is { Length: > 0 } port)
+	builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+
+var frontendBaseUrl = builder.Configuration["Frontend:BaseUrl"]?.TrimEnd('/') ?? "http://localhost:5173";
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+	?.Select(origin => origin.Trim().TrimEnd('/')).Where(origin => !string.IsNullOrWhiteSpace(origin)).ToArray();
+if (allowedOrigins is null || allowedOrigins.Length == 0)
+	allowedOrigins = [frontendBaseUrl, "http://localhost:5173", "http://127.0.0.1:5173"];
+
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddCors(options => options.AddPolicy("frontend", policy => policy
+	.WithOrigins(allowedOrigins)
+	.AllowAnyHeader()
+	.AllowAnyMethod()
+	.AllowCredentials()));
+builder.Services.AddRateLimiter(options => options.AddPolicy("account", context => RateLimitPartition.GetFixedWindowLimiter(
+	context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+	_ => new FixedWindowRateLimiterOptions
+	{
+		PermitLimit = 10,
+		Window = TimeSpan.FromMinutes(1),
+		QueueLimit = 0,
+		AutoReplenishment = true
+	})));
 builder.Services.AddSingleton<IMongoDatabase>(_ =>
 {
 	var settings = MongoClientSettings.FromConnectionString(builder.Configuration["Mongo:ConnectionString"] ?? "mongodb://localhost:27017");
 	settings.ServerSelectionTimeout = TimeSpan.FromSeconds(5);
-	return new MongoClient(settings).GetDatabase(builder.Configuration["Mongo:Database"] ?? "roar");
+	return new MongoClient(settings).GetDatabase(builder.Configuration["Mongo:DatabaseName"] ?? builder.Configuration["Mongo:Database"] ?? "roar");
 });
+builder.Services.AddSingleton(new FrontendSettings(frontendBaseUrl));
+builder.Services.AddSingleton(new ResendSettings(builder.Configuration["Resend:ApiKey"] ?? string.Empty));
+builder.Services.AddSingleton(new EmailDeliverySettings(
+	builder.Configuration["Email:FromEmail"] ?? string.Empty,
+	builder.Configuration["Email:FromName"] ?? "Roar"));
 builder.Services.AddSingleton<MongoSlotStore>();
 builder.Services.AddSingleton<IDatabaseHealth>(services => services.GetRequiredService<MongoSlotStore>());
 builder.Services.AddSingleton(new ExternalReservationSettings(
@@ -23,13 +54,25 @@ builder.Services.AddScoped<IAvailabilityService, MongoAvailabilityService>();
 builder.Services.AddScoped<IBookingService, MongoBookingService>();
 builder.Services.AddScoped<IReviewService, MongoReviewService>();
 builder.Services.AddScoped<IRestaurantService, MongoRestaurantService>();
+builder.Services.AddScoped<IPasswordHashService, AspNetPasswordHashService>();
+builder.Services.AddScoped<IAccountService, MongoAccountService>();
+builder.Services.AddScoped<IEmailOutboxService, MongoEmailOutboxService>();
+builder.Services.AddScoped<IBookingEmailNotifier, BookingEmailNotifier>();
+builder.Services.AddScoped<AccountEmailNotifier>();
+builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>(client => client.Timeout = TimeSpan.FromSeconds(10));
 builder.Services.AddScoped<DinerIdentityAccessor>();
-GoogleAuthentication.Configure(builder.Services, builder.Configuration);
+if (builder.Configuration.GetValue("Email:RetryWorkerEnabled", false))
+	builder.Services.AddHostedService<EmailOutboxWorker>();
+GoogleAuthentication.Configure(builder.Services, builder.Configuration, builder.Environment);
 var graphQlEnabled = builder.Configuration.GetValue("GraphQL:Enabled", true);
 if (graphQlEnabled)
 	builder.Services.AddGraphQLServer().AddQueryType<DiscoveryQuery>();
 
 var app = builder.Build();
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+	ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost
+});
 app.UseExceptionHandler(error => error.Run(async context =>
 {
 	var databaseError = context.Features.Get<IExceptionHandlerFeature>()?.Error is MongoException or TimeoutException;
@@ -41,6 +84,20 @@ app.UseExceptionHandler(error => error.Run(async context =>
 			: "Something went wrong. Please try again."
 	});
 }));
+app.UseCors("frontend");
+app.UseRateLimiter();
+app.Use(async (context, next) =>
+{
+	if (!HttpMethods.IsGet(context.Request.Method) && !HttpMethods.IsHead(context.Request.Method) &&
+		context.Request.Headers.Origin is { Count: > 0 } origin &&
+		!allowedOrigins.Contains(origin.ToString().TrimEnd('/'), StringComparer.OrdinalIgnoreCase))
+	{
+		context.Response.StatusCode = StatusCodes.Status403Forbidden;
+		await context.Response.WriteAsJsonAsync(new { message = "This origin is not allowed." });
+		return;
+	}
+	await next(context);
+});
 app.UseAuthentication();
 app.Use(async (context, next) =>
 {

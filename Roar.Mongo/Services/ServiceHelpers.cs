@@ -9,5 +9,5 @@ internal static class ServiceHelpers
 	}
 
 	public static BookingView BookingView(ServiceSlot slot, Booking booking, bool includeReview = true) =>
-		new(booking.Id, slot.VenueId, DemoCatalog.FindVenue(slot.VenueId)!.Name, slot.Day, slot.Time, booking.Name, booking.Guests, booking.Status, booking.Offer, includeReview ? booking.Review : null, DemoCatalog.IsFuture(slot.Day, slot.Time));
+		new(booking.Id, slot.VenueId, DemoCatalog.FindVenue(slot.VenueId)!.Name, slot.Day, slot.Time, booking.Name, booking.Guests, booking.Status, booking.Offer, includeReview ? booking.Review : null, DemoCatalog.IsFuture(slot.Day, slot.Time), booking.Email);
 }

@@ -11,7 +11,7 @@ public sealed class DinerIdentityAccessor
 	{
 		var owner = Owner(http);
 		var subject = GoogleAuthentication.Subject(http);
-		IReadOnlyList<string> owners = subject is null ? [owner] : [owner, "google:" + subject];
+		IReadOnlyList<string> owners = subject is null ? [owner] : [owner, subject];
 		return new DinerIdentity(owners, GoogleAuthentication.Email(http));
 	}
 
@@ -20,13 +20,14 @@ public sealed class DinerIdentityAccessor
 		if (http.Request.Cookies.TryGetValue(OwnerCookie, out var cookie) && cookie.Length == 64 && cookie.All(Uri.IsHexDigit))
 			return cookie;
 		var owner = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+		var production = http.RequestServices.GetRequiredService<IHostEnvironment>().IsProduction();
 		http.Response.Cookies.Append(OwnerCookie, owner, new CookieOptions
 		{
 			HttpOnly = true,
 			Path = "/",
-			SameSite = SameSiteMode.Strict,
+			SameSite = production ? SameSiteMode.None : SameSiteMode.Strict,
 			MaxAge = TimeSpan.FromDays(365),
-			Secure = http.Request.IsHttps
+			Secure = production || http.Request.IsHttps
 		});
 		return owner;
 	}

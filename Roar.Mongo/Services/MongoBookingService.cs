@@ -1,6 +1,8 @@
+using System.Net.Mail;
+
 namespace Roar.Mongo;
 
-public sealed class MongoBookingService(MongoSlotStore store, IBookingClashService clashes) : IBookingService
+public sealed class MongoBookingService(MongoSlotStore store, IBookingClashService clashes, IBookingEmailNotifier emails) : IBookingService
 {
 	public async Task<IReadOnlyList<BookingView>> GetAsync(DinerIdentity diner, CancellationToken cancellationToken) =>
 		(await store.ForOwnersAsync(diner.Owners, cancellationToken))
@@ -13,8 +15,9 @@ public sealed class MongoBookingService(MongoSlotStore store, IBookingClashServi
 	{
 		var venue = DemoCatalog.FindVenue(command.VenueId);
 		var name = command.Name?.Trim();
-		if (venue is null || !DemoCatalog.ValidSlot(command.Day, command.Time) || name is not { Length: >= 1 and <= 80 } || command.Guests is < 1 or > 8)
-			return ServiceResult.Fail(ServiceError.Invalid, "Choose a restaurant, date, time, name and a party of 1 to 8 guests.");
+		var email = NormalizeEmail(diner.VerifiedEmail ?? command.Email);
+		if (venue is null || !DemoCatalog.ValidSlot(command.Day, command.Time) || name is not { Length: >= 1 and <= 80 } || email is null || command.Guests is < 1 or > 8)
+			return ServiceResult.Fail(ServiceError.Invalid, "Choose a restaurant, date, time, name, email and a party of 1 to 8 guests.");
 
 		if (!command.ContinueWithClash)
 		{
@@ -24,16 +27,21 @@ public sealed class MongoBookingService(MongoSlotStore store, IBookingClashServi
 		}
 
 		var id = Guid.NewGuid().ToString("N");
-		return await store.ChangeAsync(venue.Id, command.Day!, command.Time!, slot =>
+		Booking? created = null;
+		var result = await store.ChangeAsync(venue.Id, command.Day!, command.Time!, slot =>
 		{
 			if (!DemoCatalog.IsFuture(slot.Day, slot.Time) || DemoCatalog.Used(venue, slot.Day, slot.Time, slot) + command.Guests > venue.Capacity)
 				return ServiceResult.Fail(ServiceError.Conflict, "That time is no longer available. Please choose another.");
-			slot.Bookings.Add(new Booking(id, diner.Owners[diner.Owners.Count - 1], name, command.Guests, "Confirmed", slot.Offer));
+			created = new Booking(id, diner.Owners[diner.Owners.Count - 1], name, command.Guests, "Confirmed", slot.Offer, Email: email);
+			slot.Bookings.Add(created);
 			return ServiceResult.Ok();
 		}, cancellationToken);
+		if (result.Succeeded && created is not null)
+			await emails.ConfirmationAsync(created, venue, command.Day!, command.Time!, CancellationToken.None);
+		return result;
 	}
 
-	public Task<ServiceResult> ChangeStatusAsync(string id, ChangeBookingCommand command, DinerIdentity? diner, CancellationToken cancellationToken)
+	public async Task<ServiceResult> ChangeStatusAsync(string id, ChangeBookingCommand command, DinerIdentity? diner, CancellationToken cancellationToken)
 	{
 		var venue = DemoCatalog.FindVenue(command.VenueId);
 		var next = command.Action switch
@@ -43,9 +51,10 @@ public sealed class MongoBookingService(MongoSlotStore store, IBookingClashServi
 			_ => null
 		};
 		if (venue is null || !DemoCatalog.ValidSlot(command.Day, command.Time) || next is null)
-			return Task.FromResult(ServiceResult.Fail(ServiceError.Invalid, "Choose a valid booking action."));
+			return ServiceResult.Fail(ServiceError.Invalid, "Choose a valid booking action.");
 
-		return store.ChangeAsync(venue.Id, command.Day!, command.Time!, slot =>
+		Booking? changed = null;
+		var result = await store.ChangeAsync(venue.Id, command.Day!, command.Time!, slot =>
 		{
 			var index = slot.Bookings.FindIndex(booking => booking.Id == id && (diner is null || diner.Owners.Contains(booking.Owner)));
 			if (index < 0)
@@ -55,8 +64,20 @@ public sealed class MongoBookingService(MongoSlotStore store, IBookingClashServi
 				return ServiceResult.Ok();
 			if (booking.Status != "Confirmed" || (diner is not null && !DemoCatalog.IsFuture(slot.Day, slot.Time)))
 				return ServiceResult.Fail(ServiceError.Conflict, "This booking can no longer be changed.");
-			slot.Bookings[index] = booking with { Status = next };
+			changed = booking with { Status = next };
+			slot.Bookings[index] = changed;
 			return ServiceResult.Ok();
 		}, cancellationToken);
+		if (result.Succeeded && next == "Cancelled" && changed is not null)
+			await emails.CancellationAsync(changed, venue, command.Day!, command.Time!, CancellationToken.None);
+		return result;
+	}
+
+	private static string? NormalizeEmail(string? value)
+	{
+		var candidate = value?.Trim();
+		return MailAddress.TryCreate(candidate, out var parsed) && string.Equals(parsed.Address, candidate, StringComparison.OrdinalIgnoreCase)
+			? parsed.Address.ToLowerInvariant()
+			: null;
 	}
 }

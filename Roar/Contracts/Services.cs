@@ -38,3 +38,35 @@ public interface ICalendarClashChecker
 {
 	Task<string?> CheckAsync(BookingWindow window, CancellationToken cancellationToken);
 }
+
+public interface IAccountService
+{
+	Task<ServiceResult<AccountRegistration>> RegisterAsync(RegisterAccountCommand command, CancellationToken cancellationToken);
+	Task<ServiceResult<AccountVerification>> VerifyEmailAsync(string token, CancellationToken cancellationToken);
+	Task<ServiceResult<AccountRegistration>> CreateVerificationAsync(string email, CancellationToken cancellationToken);
+	Task<ServiceResult<DinerAccount>> ValidateCredentialsAsync(string email, string password, CancellationToken cancellationToken);
+	Task<DinerAccount?> GetAsync(string accountId, CancellationToken cancellationToken);
+}
+
+public interface IPasswordHashService
+{
+	string Hash(string password);
+	bool Verify(string passwordHash, string password);
+}
+
+public interface IEmailSender
+{
+	Task<EmailSendResult> SendAsync(EmailMessage message, CancellationToken cancellationToken);
+}
+
+public interface IEmailOutboxService
+{
+	Task<EmailMessage> QueueAndSendAsync(OutboundEmail email, CancellationToken cancellationToken);
+	Task<int> RetryDueAsync(CancellationToken cancellationToken);
+}
+
+public interface IBookingEmailNotifier
+{
+	Task ConfirmationAsync(Booking booking, Venue venue, string day, string time, CancellationToken cancellationToken);
+	Task CancellationAsync(Booking booking, Venue venue, string day, string time, CancellationToken cancellationToken);
+}

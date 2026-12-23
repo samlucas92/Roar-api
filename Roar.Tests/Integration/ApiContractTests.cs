@@ -114,6 +114,42 @@ public sealed class ApiContractTests
 		});
 	}
 
+	[Test]
+	public async Task Register_QueuesVerification_AndVerifyCreatesAccountCookie()
+	{
+		var registration = await client.PostAsJsonAsync("/api/account/register", new
+		{
+			name = "Sam",
+			email = "sam@example.com",
+			password = "correct-horse-battery"
+		});
+		var outbox = application.Services.GetRequiredService<CapturingEmailOutbox>();
+
+		var verification = await client.PostAsJsonAsync("/api/account/verify-email", new { token = "verification-token" });
+
+		Assert.Multiple(() =>
+		{
+			Assert.That(registration.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+			Assert.That(outbox.Messages, Has.Count.EqualTo(2));
+			Assert.That(outbox.Messages[0].Subject, Is.EqualTo("Verify your Roar email"));
+			Assert.That(outbox.Messages[1].Subject, Is.EqualTo("Your Roar account is ready"));
+			Assert.That(verification.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+			Assert.That(verification.Headers.GetValues("Set-Cookie").Single(), Does.Contain("roar_account="));
+		});
+	}
+
+	[Test]
+	public async Task Login_WithWrongCredentials_ReturnsUnauthorized()
+	{
+		var response = await client.PostAsJsonAsync("/api/account/login", new
+		{
+			email = "sam@example.com",
+			password = "wrong-password"
+		});
+
+		Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+	}
+
 	private sealed record ClashResponse(string Message, IReadOnlyList<string> Warnings);
 
 	private sealed class RoarApplication : WebApplicationFactory<Program>
@@ -127,11 +163,16 @@ public sealed class ApiContractTests
 				services.RemoveAll<IBookingService>();
 				services.RemoveAll<IReviewService>();
 				services.RemoveAll<IRestaurantService>();
+				services.RemoveAll<IAccountService>();
+				services.RemoveAll<IEmailOutboxService>();
 				services.AddSingleton<IDatabaseHealth, ReadyHealth>();
 				services.AddSingleton<IAvailabilityService, StubAvailability>();
 				services.AddSingleton<IBookingService, StubBookings>();
 				services.AddSingleton<IReviewService, StubReviews>();
 				services.AddSingleton<IRestaurantService, StubRestaurant>();
+				services.AddSingleton<IAccountService, StubAccounts>();
+				services.AddSingleton<CapturingEmailOutbox>();
+				services.AddSingleton<IEmailOutboxService>(services => services.GetRequiredService<CapturingEmailOutbox>());
 			});
 		}
 	}
@@ -184,5 +225,52 @@ public sealed class ApiContractTests
 
 		public Task<ServiceResult> ChangeOfferAsync(ChangeOfferCommand command, bool remove, CancellationToken cancellationToken) =>
 			Task.FromResult(ServiceResult.Ok());
+	}
+
+	private sealed class StubAccounts : IAccountService
+	{
+		private static readonly DinerAccount Account = new("account-1", "Sam", "sam@example.com", "hash", true, DateTimeOffset.UtcNow);
+
+		public Task<ServiceResult<AccountRegistration>> RegisterAsync(RegisterAccountCommand command, CancellationToken cancellationToken) =>
+			Task.FromResult(ServiceResult<AccountRegistration>.Ok(new AccountRegistration(Account with { EmailVerified = false }, "verification-token")));
+
+		public Task<ServiceResult<AccountVerification>> VerifyEmailAsync(string token, CancellationToken cancellationToken) =>
+			Task.FromResult(token == "verification-token"
+				? ServiceResult<AccountVerification>.Ok(new AccountVerification(Account, false))
+				: ServiceResult<AccountVerification>.Fail(ServiceError.Invalid, "Invalid token."));
+
+		public Task<ServiceResult<AccountRegistration>> CreateVerificationAsync(string email, CancellationToken cancellationToken) =>
+			Task.FromResult(ServiceResult<AccountRegistration>.Ok(new AccountRegistration(Account with { EmailVerified = false }, "verification-token")));
+
+		public Task<ServiceResult<DinerAccount>> ValidateCredentialsAsync(string email, string password, CancellationToken cancellationToken) =>
+			Task.FromResult(password == "correct-horse-battery"
+				? ServiceResult<DinerAccount>.Ok(Account)
+				: ServiceResult<DinerAccount>.Fail(ServiceError.Unauthorized, "Email or password is incorrect."));
+
+		public Task<DinerAccount?> GetAsync(string accountId, CancellationToken cancellationToken) => Task.FromResult<DinerAccount?>(Account);
+	}
+
+	private sealed class CapturingEmailOutbox : IEmailOutboxService
+	{
+		public List<OutboundEmail> Messages { get; } = [];
+
+		public Task<EmailMessage> QueueAndSendAsync(OutboundEmail email, CancellationToken cancellationToken)
+		{
+			Messages.Add(email);
+			return Task.FromResult(new EmailMessage
+			{
+				IdempotencyKey = email.IdempotencyKey,
+				ToEmail = email.ToEmail,
+				ToName = email.ToName,
+				FromEmail = "bookings@example.com",
+				FromName = "Roar",
+				Subject = email.Subject,
+				HtmlBody = email.HtmlBody,
+				TextBody = email.TextBody,
+				Status = EmailDeliveryStatus.Sent
+			});
+		}
+
+		public Task<int> RetryDueAsync(CancellationToken cancellationToken) => Task.FromResult(0);
 	}
 }

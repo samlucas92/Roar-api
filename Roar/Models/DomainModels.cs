@@ -4,7 +4,38 @@ namespace Roar;
 
 public sealed record Venue(string Id, string Name, string Area, string Cuisine, string Price, string Image, string Description, int Capacity, int DemandOffset);
 public sealed record Review(string Name, int Rating, string Comment, bool Sample = false);
-public sealed record Booking(string Id, string Owner, string Name, int Guests, string Status, string? Offer, Review? Review = null);
+public sealed record Booking(string Id, string Owner, string Name, int Guests, string Status, string? Offer, Review? Review = null, string Email = "");
+public sealed record DinerAccount(string Id, string Name, string Email, string PasswordHash, bool EmailVerified, DateTimeOffset CreatedAt, DateTimeOffset? EmailVerifiedAt = null);
+
+public enum EmailDeliveryStatus
+{
+	Pending,
+	Sending,
+	Sent,
+	Failed
+}
+
+public sealed class EmailMessage
+{
+	public string Id { get; init; } = Guid.NewGuid().ToString("N");
+	public required string IdempotencyKey { get; init; }
+	public string Provider { get; init; } = "Resend";
+	public EmailDeliveryStatus Status { get; set; } = EmailDeliveryStatus.Pending;
+	public required string ToEmail { get; init; }
+	public string? ToName { get; init; }
+	public required string FromEmail { get; init; }
+	public string? FromName { get; init; }
+	public required string Subject { get; init; }
+	public required string HtmlBody { get; init; }
+	public required string TextBody { get; init; }
+	public int Attempts { get; set; }
+	public string? ProviderMessageId { get; set; }
+	public string? FailureReason { get; set; }
+	public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
+	public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+	public DateTimeOffset? SentAt { get; set; }
+	public DateTimeOffset? NextAttemptAt { get; set; }
+}
 
 public sealed class ServiceSlot
 {
@@ -20,6 +51,8 @@ public sealed class ServiceSlot
 }
 
 public sealed record DinerIdentity(IReadOnlyList<string> Owners, string? VerifiedEmail);
+public sealed record OutboundEmail(string ToEmail, string? ToName, string Subject, string HtmlBody, string TextBody, string IdempotencyKey);
+public sealed record EmailSendResult(bool Succeeded, string? ProviderMessageId, string? FailureReason);
 public sealed record ExternalReservation(string VenueId, string Email, DateTimeOffset Start, DateTimeOffset End);
 public sealed record ExternalReservationSettings(IReadOnlyList<ExternalReservation> Reservations);
 public sealed record BookingWindow(DateTimeOffset Start, DateTimeOffset End)

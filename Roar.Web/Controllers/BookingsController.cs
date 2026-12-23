@@ -15,7 +15,7 @@ public sealed class BookingsController(IBookingService bookings, IReviewService 
 	[HttpPost]
 	public async Task<IActionResult> Create(BookingRequest request, CancellationToken cancellationToken) =>
 		ApiResult.From(await bookings.CreateAsync(
-			new CreateBookingCommand(request.VenueId, request.Day, request.Time, request.Name, request.Guests, request.ContinueWithClash),
+			new CreateBookingCommand(request.VenueId, request.Day, request.Time, request.Name, request.Guests, request.ContinueWithClash, request.Email),
 			identity.Get(HttpContext),
 			cancellationToken));
 

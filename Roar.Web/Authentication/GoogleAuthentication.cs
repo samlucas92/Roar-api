@@ -14,16 +14,16 @@ public static class GoogleAuthentication
 	public const string AccountScheme = "roar-account";
 	public const string GoogleScheme = "google";
 
-	public static void Configure(IServiceCollection services, IConfiguration configuration)
+	public static void Configure(IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
 	{
 		services.AddHttpClient(nameof(GoogleCalendarClashChecker), client => client.Timeout = TimeSpan.FromSeconds(5));
 		var authentication = services.AddAuthentication(AccountScheme).AddCookie(AccountScheme, options =>
 		{
 			options.Cookie.Name = "roar_account";
-			options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-			options.Cookie.SameSite = SameSiteMode.Lax;
-			options.ExpireTimeSpan = TimeSpan.FromHours(1);
-			options.SlidingExpiration = false;
+			options.Cookie.SecurePolicy = environment.IsProduction() ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
+			options.Cookie.SameSite = environment.IsProduction() ? SameSiteMode.None : SameSiteMode.Lax;
+			options.ExpireTimeSpan = TimeSpan.FromDays(30);
+			options.SlidingExpiration = true;
 		});
 		if (!Enabled(configuration))
 			return;
@@ -43,7 +43,7 @@ public static class GoogleAuthentication
 			options.Events.OnCreatingTicket = ReadIdentity;
 			options.Events.OnRedirectToAuthorizationEndpoint = context =>
 			{
-				var url = context.Properties.Items.ContainsKey("calendar_subject")
+			var url = context.Properties.Items.ContainsKey("calendar_owner")
 					? QueryHelpers.AddQueryString(context.RedirectUri, "prompt", "consent")
 					: context.RedirectUri;
 				context.Response.Redirect(url);
@@ -52,7 +52,8 @@ public static class GoogleAuthentication
 			options.Events.OnRemoteFailure = context =>
 			{
 				context.HandleResponse();
-				context.Response.Redirect("/?account=cancelled#bookings");
+				var frontend = configuration["Frontend:BaseUrl"]?.TrimEnd('/') ?? "/";
+				context.Response.Redirect(frontend + "/?account=cancelled#bookings");
 				return Task.CompletedTask;
 			};
 		});
@@ -73,21 +74,30 @@ public static class GoogleAuthentication
 		response.EnsureSuccessStatusCode();
 		using var json = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(context.HttpContext.RequestAborted));
 		var user = json.RootElement;
-		var subject = user.GetProperty("sub").GetString();
-		if (string.IsNullOrEmpty(subject))
+		var googleSubject = user.GetProperty("sub").GetString();
+		if (string.IsNullOrEmpty(googleSubject))
 			throw new InvalidOperationException("Google returned no subject.");
-		context.Identity!.AddClaim(new Claim(ClaimTypes.NameIdentifier, subject));
+		string? verifiedEmail = null;
 		if (user.TryGetProperty("email_verified", out var verified) && verified.ValueKind == JsonValueKind.True &&
 			user.TryGetProperty("email", out var address) && address.GetString() is { Length: > 0 } email)
-			context.Identity.AddClaim(new Claim(ClaimTypes.Email, email));
+			verifiedEmail = email;
 
-		if (!context.Properties.Items.TryGetValue("calendar_subject", out var signedInSubject))
+		if (!context.Properties.Items.TryGetValue("calendar_owner", out var owner))
 		{
+			context.Identity!.AddClaim(new Claim(ClaimTypes.NameIdentifier, "google:" + googleSubject));
+			if (verifiedEmail is not null)
+				context.Identity.AddClaim(new Claim(ClaimTypes.Email, verifiedEmail));
 			context.Properties.StoreTokens([]);
 			return;
 		}
-		if (signedInSubject != subject)
+		context.Properties.Items.TryGetValue("calendar_email", out var expectedEmail);
+		var sameOwner = owner == "google:" + googleSubject ||
+			owner?.StartsWith("account:", StringComparison.Ordinal) == true && verifiedEmail is not null && string.Equals(expectedEmail, verifiedEmail, StringComparison.OrdinalIgnoreCase);
+		if (!sameOwner)
 			throw new InvalidOperationException("Use the same Google account to connect Calendar.");
+		context.Identity!.AddClaim(new Claim(ClaimTypes.NameIdentifier, owner!));
+		if (verifiedEmail is not null)
+			context.Identity.AddClaim(new Claim(ClaimTypes.Email, verifiedEmail));
 
 		var grant = context.TokenResponse.Response?.RootElement;
 		if (grant is JsonElement token && token.TryGetProperty("scope", out var scopes) &&
@@ -96,8 +106,10 @@ public static class GoogleAuthentication
 		else
 		{
 			context.Properties.StoreTokens([]);
-			context.Properties.RedirectUri = "/?account=calendar-denied#bookings";
+			var frontend = context.HttpContext.RequestServices.GetRequiredService<FrontendSettings>().BaseUrl.TrimEnd('/');
+			context.Properties.RedirectUri = frontend + "/?account=calendar-denied#bookings";
 		}
-		context.Properties.Items.Remove("calendar_subject");
+		context.Properties.Items.Remove("calendar_owner");
+		context.Properties.Items.Remove("calendar_email");
 	}
 }
